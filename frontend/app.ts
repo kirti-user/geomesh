@@ -11,8 +11,9 @@ interface PoiRecord {
 }
 
 const map = L.map("map").setView([28.6328, 77.2195], 15);
-L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-  attribution: "&copy; OpenStreetMap contributors"
+L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}", {
+  attribution: "Tiles &copy; Esri &mdash; Source: Esri, HERE, Garmin, USGS, Intermap, NGA",
+  maxZoom: 19
 }).addTo(map);
 
 let markerLayer = L.layerGroup().addTo(map);
@@ -22,32 +23,40 @@ async function runSpatialSearch(): Promise<void> {
   const accessibleOnly = (document.getElementById("accessibleFilter") as HTMLInputElement).checked;
   const url = `http://localhost:8080/api/v1/pois/nearby?lat=${center.lat}&lon=${center.lng}&radius=2500&accessibleOnly=${accessibleOnly}`;
 
-  const res = await fetch(url);
-  const data = await res.json();
+  try {
+    const res = await fetch(url);
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status}`);
+    }
+    const data = await res.json();
 
-  markerLayer.clearLayers();
-  const list = document.getElementById("resultsList") as HTMLUListElement;
-  list.innerHTML = "";
+    markerLayer.clearLayers();
+    const list = document.getElementById("resultsList") as HTMLUListElement;
+    list.innerHTML = "";
 
-  data.places.forEach((place: PoiRecord) => {
-    L.marker([place.latitude, place.longitude])
-      .bindPopup(`<strong>${place.name}</strong><br/>${place.distanceMeters}m away`)
-      .addTo(markerLayer);
+    data.places.forEach((place: PoiRecord) => {
+      L.marker([place.latitude, place.longitude])
+        .bindPopup(`<strong>${place.name}</strong><br/>${place.distanceMeters}m away`)
+        .addTo(markerLayer);
 
-    const li = document.createElement("li");
-    li.className = "card";
-    li.tabIndex = 0;
-    li.textContent = `${place.name} (${place.category}) — ${place.distanceMeters}m away ${place.wheelchairAccessible ? "[Wheelchair Accessible]" : ""}`;
-    list.appendChild(li);
-  });
+      const li = document.createElement("li");
+      li.className = "card";
+      li.tabIndex = 0;
+      li.textContent = `${place.name} (${place.category}) — ${place.distanceMeters}m away ${place.wheelchairAccessible ? "[Wheelchair Accessible]" : ""}`;
+      list.appendChild(li);
+    });
 
-  (document.getElementById("metrics") as HTMLElement).textContent =
-    `Source: ${data.source} | Latency: ${data.latencyMs}ms | Found: ${data.count}`;
+    (document.getElementById("metrics") as HTMLElement).textContent =
+      `Source: ${data.source} | Latency: ${data.latencyMs}ms | Found: ${data.count}`;
 
-  const topPlace = data.places[0];
-  (document.getElementById("srAnnouncer") as HTMLElement).textContent = topPlace
-    ? `Nearest landmark: ${topPlace.name}, ${topPlace.distanceMeters} meters away.`
-    : "No matching places found in this radius.";
+    const topPlace = data.places[0];
+    (document.getElementById("srAnnouncer") as HTMLElement).textContent = topPlace
+      ? `Nearest landmark: ${topPlace.name}, ${topPlace.distanceMeters} meters away.`
+      : "No matching places found in this radius.";
+  } catch (err: any) {
+    (document.getElementById("metrics") as HTMLElement).textContent =
+      `Query failed: ${err.message} (Check backend logs on port 8080)`;
+  }
 }
 
 document.getElementById("searchBtn")?.addEventListener("click", runSpatialSearch);
